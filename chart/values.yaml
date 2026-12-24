@@ -11,11 +11,19 @@ image:
 # Needed if the image registry is private, e.g. [{name: ghcr-pull}].
 imagePullSecrets: []
 
-# External PostgreSQL. The user must be able to create the "directory" schema and the citext extension
-# (Liquibase migrates on startup).
+# The service's own database. The user must be able to create the "directory" schema and the citext
+# extension (Liquibase migrates on startup).
 database:
-  url: jdbc:postgresql://postgres:5432/directory
+  # Required unless postgres.enabled, e.g. a managed service: jdbc:postgresql://<host>:<port>/directory
+  url: ""
   user: directory
+
+# Dev only: run a single Postgres pod in the release and point the app at it (database.url is then ignored).
+# Production leaves this off and uses database.url.
+postgres:
+  enabled: false
+  image: postgres:18-alpine
+  storage: 1Gi
 
 # The Secret must have the keys "db-password" and "idp-to-directory-key".
 secrets:

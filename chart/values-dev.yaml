@@ -1,0 +1,21 @@
+# Local Docker Desktop Kubernetes. Only overrides what differs from values.yaml.
+#   docker build -t iam-svc-dir:dev .
+#   helm upgrade --install iam-svc-dir ./chart -n iam-svc-dir -f chart/values-dev.yaml
+
+replicaCount: 1
+
+# Locally built image; Docker Desktop's Kubernetes uses Docker's image store, so no registry is needed.
+image:
+  repository: iam-svc-dir
+  tag: dev
+  pullPolicy: Never
+
+# Runs Postgres inside the release; the app is pointed at it automatically.
+postgres:
+  enabled: true
+
+# LOCAL ONLY: throwaway credentials, safe to commit because they protect nothing but your laptop.
+# Never use this file for a shared or real cluster.
+secrets:
+  dbPassword: directory
+  idpToDirectoryKey: dev-only-not-a-secret-0123456789abcdef

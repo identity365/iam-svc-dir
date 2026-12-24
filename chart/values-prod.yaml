@@ -1,0 +1,20 @@
+# Production. Only overrides what differs from values.yaml.
+#   helm upgrade --install iam-svc-dir ./chart -n iam-svc-dir -f chart/values-prod.yaml --set image.tag=<tag>
+# image.tag is passed by CI (e.g. the git SHA) because it changes on every release.
+
+replicaCount: 2
+
+image:
+  repository: ghcr.io/mtanvir9666/iam-svc-dir
+
+# Uncomment if the GHCR package is private, after creating the pull secret (see README).
+# imagePullSecrets:
+#   - name: ghcr-pull
+
+database:
+  url: jdbc:postgresql://CHANGE-ME-prod-db-host:5432/directory
+  user: directory
+
+# Created outside Helm (kubectl or your secret store) with keys db-password and idp-to-directory-key.
+secrets:
+  existingSecret: iam-svc-dir-secrets

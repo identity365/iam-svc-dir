@@ -20,6 +20,13 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if .Values.postgres.enabled }}
+      # Waits for the dev Postgres so the app doesn't crash-loop while the database starts.
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ .Values.postgres.image }}
+          command: ["sh", "-c", "until pg_isready -h {{ include "iam-svc-dir.postgresName" . }} -p 5432; do sleep 2; done"]
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           image: "{{ .Values.image.repository }}:{{ include "iam-svc-dir.imageTag" . }}"
@@ -32,7 +39,7 @@ spec:
               containerPort: 8081
           env:
             - name: DB_URL
-              value: {{ required "database.url is required" .Values.database.url | quote }}
+              value: {{ include "iam-svc-dir.databaseUrl" . | quote }}
             - name: DB_USER
               value: {{ required "database.user is required" .Values.database.user | quote }}
             - name: DB_PASSWORD

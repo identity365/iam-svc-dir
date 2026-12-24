@@ -24,6 +24,25 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- default .Chart.AppVersion .Values.image.tag }}
 {{- end }}
 
+{{/* Dev Postgres (postgres.enabled). Its own name label keeps it out of the app Service's selector. */}}
+{{- define "iam-svc-dir.postgresName" -}}
+{{- printf "%s-postgres" (include "iam-svc-dir.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "iam-svc-dir.postgresSelectorLabels" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}-postgres
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{/* JDBC URL: the in-chart Postgres when postgres.enabled, otherwise database.url (e.g. a managed service). */}}
+{{- define "iam-svc-dir.databaseUrl" -}}
+{{- if .Values.postgres.enabled }}
+{{- printf "jdbc:postgresql://%s:5432/directory" (include "iam-svc-dir.postgresName" .) }}
+{{- else }}
+{{- required "database.url is required when postgres.enabled is false" .Values.database.url }}
+{{- end }}
+{{- end }}
+
 {{/* Name of the Secret holding the DB password and service key, after validating the values. */}}
 {{- define "iam-svc-dir.secretName" -}}
 {{- if .Values.secrets.existingSecret }}

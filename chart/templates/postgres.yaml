@@ -1,0 +1,68 @@
+{{- if .Values.postgres.enabled -}}
+# Dev only: a single Postgres pod for this release. Production uses a managed database (postgres.enabled: false).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "iam-svc-dir.postgresName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "iam-svc-dir.postgresSelectorLabels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "iam-svc-dir.postgresSelectorLabels" . | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "iam-svc-dir.postgresName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "iam-svc-dir.postgresSelectorLabels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "iam-svc-dir.postgresName" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "iam-svc-dir.postgresSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "iam-svc-dir.postgresSelectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: directory
+            - name: POSTGRES_USER
+              value: {{ .Values.database.user | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "iam-svc-dir.secretName" . }}
+                  key: db-password
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d directory"]
+          volumeMounts:
+            # Postgres 18 images keep their data under /var/lib/postgresql.
+            - name: data
+              mountPath: /var/lib/postgresql
+  # Kept after helm uninstall so dev data survives reinstalls; delete the PVC to start fresh.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}
+{{- end }}

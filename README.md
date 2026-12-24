@@ -25,7 +25,7 @@ to know that rule. Lookup by email is case-insensitive.
 ## The service key
 
 There is no endpoint that issues a token. `IDP_TO_DIRECTORY_KEY` is a static secret that you generate and give to
-both this service and the IdP (in production through the secret store; later a Kubernetes Secret via Helm):
+both this service and the IdP (locally in `.env`; in Kubernetes through a Secret, see [Deploy with Helm](#deploy-with-helm)):
 
 ```bash
 openssl rand -base64 32
@@ -82,6 +82,114 @@ curl -s -X POST -H "$AUTH" "http://localhost:8080/internal/v1/users/$USER_ID/dea
 # Without the key
 curl -s -i http://localhost:8080/internal/v1/users/$USER_ID
 # 401 {"error":"unauthorized"}
+```
+
+## Deploy with Helm
+
+The chart is in `chart/`. It creates a Deployment and a ClusterIP Service (port 80 → container 8080). There is
+no Ingress: the API is internal and only the IdP calls it. The service has its own database: in dev the chart
+runs a Postgres pod for it (`postgres.enabled`), in prod it points at a managed Postgres (`database.url`).
+Liquibase migrates the schema when the app pods start.
+
+The commands below assume the namespace `iam-svc-dir` already exists.
+
+### Values files
+
+| File | Use |
+|---|---|
+| `chart/values.yaml` | Defaults for every setting |
+| `chart/values-dev.yaml` | Local Docker Desktop: locally built image, in-chart Postgres, 1 replica, throwaway dev credentials |
+| `chart/values-prod.yaml` | Production: GHCR image, 2 replicas, managed Postgres, Secret created outside Helm |
+
+The environment files only list what differs from `values.yaml`; Helm merges them on top of it. Settings:
+
+| Value | Default | Purpose |
+|---|---|---|
+| `replicaCount` | `2` | Number of pods |
+| `image.repository` | `ghcr.io/mtanvir9666/iam-svc-dir` | Image to run |
+| `image.tag` | chart `appVersion` | Image tag; CI sets it per release (e.g. the git SHA) |
+| `image.pullPolicy` | `IfNotPresent` | `Never` for a locally built image |
+| `imagePullSecrets` | `[]` | Registry credentials if the image is private |
+| `database.url` | _(empty)_ | JDBC URL of the managed database; required unless `postgres.enabled` |
+| `database.user` | `directory` | DB user (also the user the dev Postgres creates) |
+| `postgres.enabled` | `false` | Dev only: run Postgres in the release and point the app at it |
+| `postgres.image` | `postgres:18-alpine` | Dev Postgres image |
+| `postgres.storage` | `1Gi` | Size of the dev Postgres volume |
+| `secrets.existingSecret` | _(empty)_ | Name of a Secret with keys `db-password` and `idp-to-directory-key` |
+| `secrets.dbPassword` | _(empty)_ | Dev only: used to create the Secret when `existingSecret` is empty |
+| `secrets.idpToDirectoryKey` | _(empty)_ | Dev only: same; at least 32 characters |
+| `resources` | 250m CPU, 512Mi request / 768Mi limit | Pod resources |
+
+Either `secrets.existingSecret` or both dev values must be set, otherwise the install fails with a message
+saying so.
+
+### Dev: Docker Desktop Kubernetes
+
+Enable Kubernetes in Docker Desktop and build the image locally. The chart starts Postgres
+(`iam-svc-dir-postgres`) alongside the app, and the app waits for it before starting:
+
+```bash
+kubectl config use-context docker-desktop
+
+docker build -t iam-svc-dir:dev .
+helm upgrade --install iam-svc-dir ./chart -n iam-svc-dir -f chart/values-dev.yaml
+kubectl -n iam-svc-dir get pods -w      # wait until iam-svc-dir-... and iam-svc-dir-postgres-0 are READY 1/1
+```
+
+The dev database is kept on a volume (PVC `data-iam-svc-dir-postgres-0`) that survives pod restarts and
+`helm uninstall`. To start with an empty database, uninstall and then
+`kubectl -n iam-svc-dir delete pvc data-iam-svc-dir-postgres-0`.
+
+After code changes, rebuild the image and restart the pod: `kubectl -n iam-svc-dir rollout restart deployment/iam-svc-dir`.
+
+### Prod
+
+Before the first install, replace `CHANGE-ME-prod-db-host` in `chart/values-prod.yaml` with the managed
+database's host (and port, if not 5432). Use a database and user that belong to this service only. Then create
+the Secret (or sync it from your secret store). Give the IdP the same key.
+
+```bash
+kubectl -n iam-svc-dir create secret generic iam-svc-dir-secrets \
+  --from-literal=db-password='<postgres password>' \
+  --from-literal=idp-to-directory-key="$(openssl rand -base64 32)"
+
+helm upgrade --install iam-svc-dir ./chart -n iam-svc-dir -f chart/values-prod.yaml --set image.tag=<image tag>
+```
+
+`helm upgrade --install` installs the first time and upgrades after that, so CI can always run the same command.
+`image.tag` stays on the command line because it changes with every release.
+
+If the GHCR package is private, create a pull secret and uncomment `imagePullSecrets` in `values-prod.yaml`:
+
+```bash
+kubectl -n iam-svc-dir create secret docker-registry ghcr-pull \
+  --docker-server=ghcr.io --docker-username=<github user> --docker-password=<token with read:packages>
+```
+
+### Check it
+
+```bash
+helm test iam-svc-dir -n iam-svc-dir    # calls the API through the Service without a key and expects 401
+
+kubectl -n iam-svc-dir port-forward svc/iam-svc-dir 8080:80
+```
+
+With the port-forward running, the [curl examples](#try-it-with-curl) work against `localhost:8080`. Read the key
+from the cluster with:
+
+```bash
+export IDP_TO_DIRECTORY_KEY=$(kubectl -n iam-svc-dir get secret <secret name> -o jsonpath='{.data.idp-to-directory-key}' | base64 -d)
+```
+
+The Secret is `iam-svc-dir` in dev (created by the chart) and `iam-svc-dir-secrets` in prod. Inside the cluster,
+the IdP calls `http://iam-svc-dir.iam-svc-dir.svc.cluster.local`.
+
+### History, roll back, uninstall
+
+```bash
+helm history iam-svc-dir -n iam-svc-dir
+helm rollback iam-svc-dir <revision> -n iam-svc-dir
+helm uninstall iam-svc-dir -n iam-svc-dir   # leaves the namespace, a kubectl-created Secret, the dev Postgres volume and any managed database alone
 ```
 
 ## Configuration

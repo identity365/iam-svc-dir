@@ -3,8 +3,10 @@ kind: Pod
 metadata:
   name: "{{ include "iam-svc-dir.fullname" . }}-test-unauthorized"
   namespace: {{ .Release.Namespace }}
+  # Not the app's selector labels, or the Service would route the test's own request to this pod.
   labels:
-    {{- include "iam-svc-dir.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ .Chart.Name }}-test
+    app.kubernetes.io/instance: {{ .Release.Name }}
   annotations:
     "helm.sh/hook": test
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
