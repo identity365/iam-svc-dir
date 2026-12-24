@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: iam-svc-dir
+  config:
+    # Lets `./gradlew bootRun` pick up a local .env file (KEY=VALUE lines). Real env vars win.
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/directory}
+    username: ${DB_USER:directory}
+    password: ${DB_PASSWORD:}
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+server:
+  port: ${PORT:8080}
+
+iam:
+  dir:
+    # Static secret shared with the IdP; every /internal/** call must send "Authorization: Bearer <key>".
+    service-key: ${IDP_TO_DIRECTORY_KEY:}
+
+management:
+  server:
+    # Health and probes live on their own port so they need no service key and stay off the API port.
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

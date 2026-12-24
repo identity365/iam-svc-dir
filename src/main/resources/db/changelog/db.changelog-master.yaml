@@ -1,0 +1,4 @@
+databaseChangeLog:
+  - include:
+      file: changes/001-v1-tenants-and-users.sql
+      relativeToChangelogFile: true

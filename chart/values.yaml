@@ -1,0 +1,34 @@
+# Values that differ between environments. Everything else is fixed in the templates.
+
+replicaCount: 2
+
+image:
+  repository: ghcr.io/mtanvir9666/iam-svc-dir
+  # Defaults to the chart's appVersion. CI should set this to the built tag (e.g. the git SHA).
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Needed if the image registry is private, e.g. [{name: ghcr-pull}].
+imagePullSecrets: []
+
+# External PostgreSQL. The user must be able to create the "directory" schema and the citext extension
+# (Liquibase migrates on startup).
+database:
+  url: jdbc:postgresql://postgres:5432/directory
+  user: directory
+
+# The Secret must have the keys "db-password" and "idp-to-directory-key".
+secrets:
+  # Recommended: name of an existing Secret (e.g. synced from a secret store).
+  existingSecret: ""
+  # Dev/test only, used when existingSecret is empty: the chart creates the Secret from these.
+  # Generate the key with: openssl rand -base64 32
+  dbPassword: ""
+  idpToDirectoryKey: ""
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 768Mi

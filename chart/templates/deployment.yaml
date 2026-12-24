@@ -1,0 +1,63 @@
+{{- $secretName := include "iam-svc-dir.secretName" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "iam-svc-dir.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "iam-svc-dir.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "iam-svc-dir.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "iam-svc-dir.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ include "iam-svc-dir.imageTag" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+            # Serves /actuator/health* for the probes; not exposed by the Service.
+            - name: management
+              containerPort: 8081
+          env:
+            - name: DB_URL
+              value: {{ required "database.url is required" .Values.database.url | quote }}
+            - name: DB_USER
+              value: {{ required "database.user is required" .Values.database.user | quote }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: db-password
+            - name: IDP_TO_DIRECTORY_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: idp-to-directory-key
+          # Gives the app up to 5 minutes to start (Liquibase runs at startup) before liveness checks begin.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

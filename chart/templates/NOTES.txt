@@ -1,0 +1,15 @@
+iam-svc-dir is deployed as {{ include "iam-svc-dir.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+Internal API (cluster only, no Ingress):
+  http://{{ include "iam-svc-dir.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local/internal/v1/...
+
+Every call needs: Authorization: Bearer <IDP_TO_DIRECTORY_KEY>
+  (Secret "{{ include "iam-svc-dir.secretName" . }}", key "idp-to-directory-key")
+
+Try it from your machine:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "iam-svc-dir.fullname" . }} 8080:80
+  KEY=$(kubectl -n {{ .Release.Namespace }} get secret {{ include "iam-svc-dir.secretName" . }} -o jsonpath='{.data.idp-to-directory-key}' | base64 -d)
+  curl -H "Authorization: Bearer $KEY" 'http://localhost:8080/internal/v1/users?user_name=dana@coca-cola.com'
+
+Smoke test (checks Service routing and that calls without the key get 401):
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
