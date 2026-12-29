@@ -12,7 +12,11 @@ class TestcontainersConfiguration {
 	@Bean
 	@ServiceConnection
 	PostgreSQLContainer postgresContainer() {
-		return new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
+		// Same names as dev and prod: a user called "directory" makes Postgres' "$user" search_path entry
+		// resolve to the "directory" schema, which is what broke Liquibase restarts (see LiquibaseRestartTest).
+		return new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine")).withDatabaseName("directory")
+			.withUsername("directory")
+			.withPassword("directory");
 	}
 
 }

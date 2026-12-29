@@ -125,8 +125,13 @@ saying so.
 
 ### Dev: Docker Desktop Kubernetes
 
-Enable Kubernetes in Docker Desktop and build the image locally. The chart starts Postgres
-(`iam-svc-dir-postgres`) alongside the app, and the app waits for it before starting:
+Enable Kubernetes in Docker Desktop with **Settings → Kubernetes → Cluster provisioning method: kubeadm**.
+Only kubeadm shares Docker's image store with the cluster, so a `docker build` is all the cluster needs. In
+**kind** mode the node has its own image store, and the pod fails with `ErrImageNeverPull` because the image
+isn't there. Switching modes resets the cluster, so create the `iam-svc-dir` namespace again afterwards.
+
+Build the image locally and install. The chart starts Postgres (`iam-svc-dir-postgres`) alongside the app, and
+the app waits for it before starting:
 
 ```bash
 kubectl config use-context docker-desktop
