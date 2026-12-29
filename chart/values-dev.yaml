@@ -4,7 +4,8 @@
 
 replicaCount: 1
 
-# Locally built image; Docker Desktop's Kubernetes uses Docker's image store, so no registry is needed.
+# Locally built image, no registry needed. Requires Docker Desktop Kubernetes in kubeadm mode, which shares
+# Docker's image store (kind mode doesn't, and the pod fails with ErrImageNeverPull).
 image:
   repository: iam-svc-dir
   tag: dev

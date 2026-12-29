@@ -10,6 +10,11 @@ spring:
     password: ${DB_PASSWORD:}
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+    # Pin Liquibase to "public" instead of following the search_path ("$user", public). With a DB user named
+    # "directory", "$user" resolves to the "directory" schema once it exists, so a restart would look for its
+    # history there, find none and re-run every changeset. The app's tables are always qualified (directory.*).
+    liquibase-schema: public
+    default-schema: public
   jackson:
     property-naming-strategy: SNAKE_CASE
 
